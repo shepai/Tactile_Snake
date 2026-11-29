@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "softsnake"
+version = "0.1.0"
+description = "Modular soft robot snake with optical tactile skin, simulated in MuJoCo"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = ["numpy>=1.22", "mujoco>=3.1"]
+
+[project.optional-dependencies]
+gym = ["gymnasium>=0.29"]
+test = ["pytest"]
+
+[project.scripts]
+softsnake = "softsnake.__main__:main"
+
+[tool.setuptools]
+packages = ["softsnake"]
