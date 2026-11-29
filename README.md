@@ -32,6 +32,7 @@ python -m softsnake --headless 5 --out run            # no viewer, saves tactile
 python examples/press_test.py --module 2              # indenter calibration sweep
 python examples/crawl_record.py --terrain pegs        # tactile dataset while crawling
 python examples/gym_random.py                         # Gymnasium smoke test
+python examples/watch_random.py                       # live viewer, random actions (mjpython on macOS)
 ```
 
 ```python
