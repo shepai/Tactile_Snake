@@ -4,7 +4,7 @@
 // =====================================================================
 include <lib.scad>
 
-part = "rear_ring"; // [rear_ring, pod, front_plate, hub, collar, spool, spacer_ring, spacer_dxf, skin_tpu, tpu_coupon]
+part = "skin_tpu"; // [rear_ring, pod, front_plate, hub, collar, spool, spacer_ring, spacer_dxf, skin_tpu, tpu_coupon]
 
 module flip(ztop) translate([0, 0, ztop]) rotate([180, 0, 0]) children();
 
