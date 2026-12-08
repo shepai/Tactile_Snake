@@ -1,156 +1,125 @@
-# Tactile Snake – continuum module (v0.4)
+# Tactile Snake – continuum module (v0.5)
 
-Each module has four parts:
-- **Tendon drive:** four tendons, each pulled by an N20 motor spool.
-- **Spring reset:** springs around each tendon push the module back to straight.
-- **Skin:** one continuous skin over the whole bending body, read from the inside by a camera at each end.
-- **Coupling:** a hollow screw coupling that carries all the cables to the next module.
+Changes from v0.4, based on the first skin print:
 
-The whole body between the rings bends. Four tendons give bending in any direction plus shortening, which is the extra degree of freedom Neumann & Burgner-Kahrs use for follow-the-leader motion.
+| What you saw | What changed |
+|---|---|
+| Some ridges printed with gaps | Fold walls now lean 34° in the print (they leaned 44°, too far for TPU). Each wall is exactly one extrusion line in every slice: 0.54 mm on the diagonal folds and 0.45 mm on the folds along the body. v0.4's walls were about 0.7 mm in a slice, which slicers either drop or split. The fold tips are slightly rounded. |
+| The whole skin bends instead of folding locally | Tiles are about ⅔ the size (24 columns instead of 16; 12.3 mm triangles; 360 tiles) and thicker (1.6 mm against 0.45 mm folds). The tiles stay flat and the folds take the movement. |
+| The rigid parts are large around the outside of the skin | The clamp nuts and clamp threads are gone. Each end of the skin is now a **band** that sits in a recessed **seat**, butts against a **shoulder** and screws down radially. Everything rigid stays at or below the skin, so **the skin is always the outermost surface**. |
 
+![cutaway](cutaway.png)
 ![skin](render_tri.png)
 
+Module pitch is **180.5 mm**. It was 188.5 mm, and the sim uses 142 mm.
+
+## How the skin attaches (both ends)
+
 ```
- z=0      10.5        36.5                         128.5            173.5   199
-  | socket | clamp+land |====== bending body (92) ======| land + pod    | plate|hub+collar|
-  rear ring: camera,       4 tendons in spring columns    front camera,   screw-out, hollow,
-  LEDs, female thread      3 clear spacer rings           4 x N20 spools  keyed, O-ring face
-                           TPU triangle-tile skin over everything
+ shoulder |<--------------- seat (14 mm) --------------->|  body
+  r 40.4  | band 2.4 mm thick, flush with the shoulder    |
+          |   M2.5 screws (8)          O-ring 74 x 1.5   |  -> skin tiles
+          |   into heat-set inserts    under the band    |
 ```
 
-The module pitch is **188.5 mm**. The spinning collar screws into the next module's socket without either module turning. It is keyed and has a face O-ring, and the cables pass through the middle.
+- **Shoulder:** the band butts against it, and its outside is flush with the band, so no step catches on anything.
+- **O-ring:** sits under the band on the body side of the screws, so water coming in through a screw hole stops at the O-ring. The insert holes are blind.
+- **Screws:** 8 per end, at 10/60/100/150/190/240/280/330°.
+  - **Rear:** they go into the solid camera bulkhead.
+  - **Pod:** they sit between the motors with at least 1.8 mm clearance, and at least 1.3 mm from the tendon and wire holes (`continuum.py` checks this).
+- **Sliding the skin on:** no thread to stretch over any more. The skin slides over the springs and spacers, and the rings enter its bands from the ends.
 
-## How it works
+Two more seals were missing in v0.4 and are now added:
+- **Pod to front plate:** a 74 × 1.5 face O-ring. The three M3 screws there sit inside the O-ring, so they need **bonded sealing washers**; the front plate has counterbores for them.
+- **Hub to front plate:** a 20 × 1.5 face O-ring inside the hub screws. The hub base is wider (r 17.5) to make room.
 
-| Item | Choice | Why |
+## The skin (printed upright in TPU)
+
+| | v0.4 (your print) | v0.5 |
 |---|---|---|
-| Tendons | 0.8 mm Dyneema at 45/135/225/315°, r = 31.5 mm | Close to the wall, and each one sits behind a fold line of the skin |
-| Reset | One compression spring per tendon per gap: 4 gaps × 4 tendons = 16 springs, k ≈ 1 N/mm, about 3 mm preload | The springs return the module to straight and keep the tendons taut. The tendon runs through the middle of its springs, which stops them buckling |
-| Spacers | 3 rings, 3 mm thick, r 27.5–35.5 | Keep the tendons at a constant radius. **Clear acrylic** (`stl/spacer_ring.dxf`): opaque rings would hide half the skin |
-| Motors | 4 × N20 worm gearmotor with encoder (1:300) | Self-locking, so a pose holds with no power. They sit in the pod, out of both cameras' view |
-| Spools | r 3.5 mm on a 3 mm D shaft, M2 grub screw | |
-| Cameras | Rear camera in the rear ring, front camera in the pod looking back, **≥180° fisheye** on both | See *Blind spots* below |
-| Wires | Sheath at az 0 (also behind a fold line), service loop in the pod, out through the hub bore | All cables pass through the coupling centre |
+| Columns / tile size | 16 / 18.4 mm | **24 / 12.3 mm** (tendons and wires still sit behind fold lines) |
+| Tiles / folds | 1.2 / 0.5 mm | **1.6 / 0.45 mm** |
+| Fold | 4.0 wide × 2.7 tall | 4.1 wide × 1.5 tall |
+| Fold wall lean in the print | 44° | **34°** |
+| Printed length | at body length | **6 mm longer**, mounted compressed, so it bends equally in every direction |
+| Bend range | about 29° | **about 24° in any direction** without shortening, about 30° with 5 mm of shortening |
+| Markers | 144 cones at 45° | **360 cones**, 3 mm long, leaning 30° off the axis towards the rear camera, so they print almost vertically |
+| Stiffness against your print (95A) | 1× | **95A: about 2.5× · 85A: about 1.1× · 70A: about 0.5×** |
 
-## The skin: printed TPU triangle tiles
+**The trade-off you chose:** printed upright, small tiles force shallow folds, and shallow folds are stiffer. To keep the module bendable by the N20s:
+- **Use 85A TPU** for this skin. It feels about as stiff as your 95A print.
+- **Or use 70A** (Filaflex 70A, Recreus), which needs a direct-drive extruder.
+- **Or stay on 95A** and fit the **1:1000** N20s.
 
-TPU 95A is about 250 times stiffer than silicone, so it can't stretch to follow a bend. The skin instead gets its movement from its shape:
+The absolute force numbers from `tools/continuum.py` are only rough. Trust the comparison with your print more, and confirm it with the coupon.
 
-- **The inside is flat:** 1.2 mm triangular tiles, each with a raised cone marker tilted 45° towards the rear camera. There are 144 tiles, and each one is a taxel.
-- **The tiles are joined by thin V-shaped folds that stand out from the surface:** 4 mm wide, 2.7 mm tall, with a 0.5 mm wall. Each fold has spare material, so the skin bends by folds opening on the outside of the bend and closing on the inside. The TPU itself barely stretches.
-- **One set of folds runs along the body.** These let individual tiles press in, which keeps contact local. The other two sets run at ±60° to the body and do the bending.
-- **No fold runs around the body,** so the whole skin prints front end down without supports. The worst overhang is 44°.
-- **Tiles 18.4 mm, 16 around the body.** That number puts all four tendons and the wire sheath directly behind fold lines, so no tile ever sits behind a spring.
-- **The inside bulges 3 mm at mid-body.** That makes the OD across the folds 89 mm, which matches the sim bulb (90 mm).
+**Print the coupon first** (`tpu_coupon`, two rows, about 1 hour). Press a tile, flex it, and leak-test it.
 
-Numbers from `tools/continuum.py` (`TriSkin`):
+**Slicer settings against gaps:**
+- 0.4 nozzle, line width 0.45–0.5.
+- Turn on the **Arachne** wall generator (or "detect thin walls").
+- Outer walls at 15–20 mm/s.
+- About 5 °C hotter than usual for layer bonding, with the fan low.
+- Minimal retraction.
+- Put the Z seam at the back (az 0, behind the wire sheath).
 
-| | 95A, 0.5 mm folds | 85A, 0.5 mm folds |
-|---|---|---|
-| Max bend (fold travel: 19 mm opening, 22 mm closing) | about 29° | about 29° |
-| Tendon pull at 10° | 12 N | 8 N |
-| Tendon pull at 20° | 21.5 N | 13 N |
-| Tendon pull at 25° | 26 N | 15.5 N |
+If gaps persist, raise `tri_th` to 0.5 (0.6 mm in a slice), which makes the skin about 35% stiffer.
 
-Tendon pull includes the springs. The 1:300 N20 is rated about 21 N at this spool, with 84 N at stall.
-- **With 95A,** bends up to about 20° stay within the rated torque.
-- **For the full range,** use 85A TPU, or the 1:1000 gearbox, or thinner folds. Fold stiffness goes with wall thickness cubed, so a small reduction makes a big difference.
+**Markers:** print in black and dab the cone tips white, or do a filament colour change for the last 1–2 mm of each cone.
 
-The skin stiffness uses a bellows formula and is only good to about ±50%. **Print `tpu_coupon` first:** two rows of tiles between rigid rings, about an hour. Press a tile on a kitchen scale, flex the coupon, and leak-test it. Then adjust any of these:
-- `tri_th`: fold wall thickness;
-- `tri_w` and `tri_h`: fold width and height;
-- `tri_nu`: more columns give smaller tiles, more bend range and a softer skin.
+## Blind spots (`tools/blindspots.py`, 180° fisheye at 480 px, OD 4 springs)
 
-**Printing and sealing:**
-- 0.4 nozzle. Use one wide perimeter (0.5 mm) for the folds; the tiles and sleeves are solid.
-- 20–25 mm/s, flow +3–5%, minimal retraction.
-- Print in black TPU and dab the cone tips white.
-- Leak-test the skin with its ends capped before mounting it. If it weeps, brush a thin coat of silicone inside.
-- **Sleeves:** smear RTV silicone on each land before sliding a sleeve on. The bead locates in the groove and the clamp nut retains it.
-- **Getting it on:** the sleeves have to stretch 6.7% to pass over the 80 mm clamp thread. Warm the skin in water at about 70 °C and slide it over `skin_cone` sitting on the rear ring.
-- **Length:** the skin is printed at the body length, so no pre-stretch or compression jig is needed.
-
-**Tactile processing:**
-- A press tips its tile, so the cone tip moves. The tile acts as a rigid plate, which gives a cleaner signal than a soft membrane.
-- Bending opens and closes the folds the same way every time, so build a baseline table indexed by the encoder pose and subtract it. The same marker motion also tells you the body's shape.
-- Expect some TPU hysteresis: re-zero at the straight pose.
-
-The **cast silicone skin** is still available (`skin_mold_*` parts, with `skin_prestretch = 0.35`, cast 35% short and stretched on, good to about 30°) if the TPU coupon turns out too stiff.
-
-## Blind spots (tools/blindspots.py)
-
-![camera views](camera_views.png)
-![blind spots](blindspots.png)
-
-`tools/blindspots.py` ray-traces from each lens to the inside of the skin and to every marker tip, in any pose. It assumes a 180° fisheye at 480 px.
-
-| Setup | Inner wall seen | Markers seen | Blind tiles | Worst px per 10 mm of skin |
+| Cameras, pose | Inner wall seen | Markers seen | Blind tiles | Worst px per 10 mm |
 |---|---|---|---|---|
-| Rear camera only, straight | 68% | 144/144 | 0 | 7 (front end) |
-| Rear camera only, 25° bend | 70% | 136/144 | 3 | 5 |
-| **Rear + front camera, straight** | **82%** | **144/144** | **0** | **16 (mid-body)** |
-| **Rear + front camera, 25° bend** | **85%** | **144/144** | **0** | **15** |
-| Same with OD 4 springs, 25° bend | 90% | 144/144 | 0 | 15 |
+| Rear only, straight | 79% | 344/360 | 0 | 8 |
+| Rear only, 25° | 81% | 341/360 | 3 | 6 |
+| **Rear + front, straight** | **87%** | **344/360** | **0** | **17** |
+| **Rear + front, 25°** | **91%** | **352/360** | **0** | **16** |
 
-- **The front camera matters most.** On its own, the rear camera sees the far end at 5–7 px per 10 mm, which is too little to read contact there.
-- **What remains hidden** is mostly the inside of the fold grooves, which aren't taxels, and the stripes behind the spring columns. OD 4 springs cut the stripes from 16% to 12%.
-- Not modelled: LED glare, reflections and refraction in the clear spacer rings, and lens vignetting. Check these on the first build.
+With 24 columns, each spring column sits only 5° from the markers next to it. OD 6 springs hide 1 marker in 5, so **OD 4 springs are now the default**.
 
-## Printing
+## BOM changes from v0.4
 
-PETG for the frame; `./export_all.sh` writes everything to `stl/`. The first export of `skin_tpu` is slow; using OpenSCAD's manifold backend helps.
+| Item | Qty |
+|---|---|
+| M2.5 × 6 button-head screws (skin bands) | 16 |
+| M2.5 heat-set inserts, about 3.6 mm OD × 4 mm | 16 |
+| O-ring 74 × 1.5 (2 skin bands + front plate) | 3 |
+| O-ring 20 × 1.5 (hub base + module face) | 2 |
+| M3 bonded sealing washers (front plate) | 3 |
+| Compression springs OD 4, about 1 N/mm, free length ≥ 27 mm | 16 |
+| ~~Clamp nuts~~, ~~skin cone~~ | removed |
 
-| Part | Qty | Notes |
-|---|---|---|
-| rear_ring | 1 | Socket down, with supports only in the socket. Camera pocket, LEDs, 4 tendon anchors with tie-off windows, wire boss |
-| pod | 1 | Front rim down. 4 motor pockets, bulkhead with spring seats, tendon channels, front-camera lens hole, board pocket and LEDs, M3 insert bosses |
-| front_plate | 1 | Closes the motor bay |
-| hub | 1 | Countersunk M3 × 3 into the plate. Face O-ring (20 × 1.5), key pin |
-| collar | 1 | Slide it over the hub before bolting the hub down |
-| spool | 4 | |
-| spacer_ring | 3 | Clear resin, or laser cut from `spacer_ring.dxf` in 3 mm clear acrylic |
-| clamp_nut_rear / front | 1 each | |
-| skin_tpu | 1 | TPU, front end down, no supports |
-| tpu_coupon | 1 | Print this first |
-| skin_cone | 1 | PETG assembly aid |
-| skin_mold_* | 1 set | Only for the silicone alternative |
+## Assembly order
 
-## Assembly
-
-1. Fit the camera and LEDs into the rear ring, and the front camera and its LEDs into the pod. Route the camera cables and the wire sheath, then take everything out through the hub bore.
-2. Fit the motors and spools. Feed each tendon from its spool back through its channel and the bulkhead seat.
-3. Build the body. For each tendon, thread spring, spacer, spring, spacer, spring, spacer, spring, then the rear-ring anchor. Thread the wire sheath through the az 0 holes. Tie the tendons off in the anchor windows, with the springs preloaded about 3 mm.
-4. Put RTV on both lands. Warm the TPU skin, slide it over `skin_cone` and the rear ring, and seat both sleeve beads in their grooves.
-5. Screw on both clamp nuts.
-6. Power the motors, pre-tension all four tendons by about 0.3 mm, and zero the encoders. Record a straight-pose baseline image from each camera.
-7. Fit the front plate, hub and collar.
+1. **Rear ring:** fit the camera, LEDs and 8 inserts. Thread the four tendons through the anchor bosses and tie them off (or crimp a bead) in the windows. Fit the O-ring.
+2. **Body:** thread spring, spacer, spring, spacer, spring, spacer, spring onto each tendon, and the wire sheath through the az 0 holes.
+3. **Skin:** fit RTV over the rear O-ring if you want a backup seal. Slide the skin on from the front over the spring stack until its rear band butts against the rear shoulder. Fit the 8 rear screws.
+4. **Pod:** fit the motors, spools, front camera, inserts and O-ring. Feed each tendon through its bulkhead seat and channel to its spool, then push the pod into the front band against its shoulder. Fit the 8 front screws. The skin is now compressed by the 6 mm it was printed long.
+5. Wind the tendons onto the spools and pre-tension them by about 0.3 mm. Zero the encoders and record a straight-pose baseline from both cameras.
+6. Fit the front plate (O-ring, M3 screws with sealing washers), then the hub (O-ring), collar and key.
 
 ## Control
 
 ```python
 from tools.continuum import motor_angles
-motor_angles(theta_deg=20, phi_deg=90, comp_mm=0)   # spool degrees for the motors at 45, 135, 225, 315
+motor_angles(theta_deg=20, phi_deg=90)   # spool degrees for the motors at 45, 135, 225, 315
 ```
 
-This uses constant-curvature kinematics: L_i = (L0 − c) − θ·R_t·cos(φ − β_i).
-
-For follow-the-leader motion, each module copies the (θ, φ) of the module ahead of it after the snake has advanced one pitch. The compression c lets the body adjust its arc length; with this skin there is a few mm of it available.
-
-## Sim changes (MuJoCo softsnake)
-
-- Model each module as 3–4 short capsules joined by 2-DoF ball-limited hinges, plus a short prismatic joint. Take the stiffness from the `TriSkin` numbers plus the springs.
-- Drive it with tendon actuators: `<spatial>` tendons through sites on the 4 spacer radii.
-- Use the module pitch of 188.5 mm (the sim currently uses 142). The skin OD already matches the sim's bulb.
+This uses constant-curvature kinematics: L_i = (L0 − c) − θ·R_t·cos(φ − β_i). For follow-the-leader motion, each module copies the module ahead of it after the snake has advanced one pitch.
 
 ## Files
 
-- `params.scad`: every dimension (`tri_*` for the skin, `front_cam`)
-- `lib.scad`: geometry; the skin is built as one polyhedron from a height field, and the bent preview runs every vertex through the arc map
-- `print_parts.scad`, `assembly.scad`: part selector, and a preview with bend, direction, compression and skin-type sliders
-- `export_all.sh`
-- `tools/continuum.py`: kinematics, packing, loads, plus `TriSkin` (bend range, stiffness, printability, marker clearance)
-- `tools/blindspots.py`: camera visibility for any pose and spring size
-- `tools/render_tri.py`: skin render and simulated camera images
-- `tools/render3d.py`: frame-only render helper (used by the others)
+- `params.scad`: every dimension.
+  - `tri_*`: the skin.
+  - `r_seat`, `band_*`, `scr_*`, `or_*`: the new attachment.
+- `lib.scad`: geometry.
+  - The skin is one polyhedron built from a height field, in printed coordinates, and the bent preview passes every vertex through the arc map.
+  - `print_parts.scad` and `assembly.scad` are the part selector and the preview (bend, direction, compression).
+  - `export_all.sh` exports the parts. The skin mesh is large, so use `OSCAD_FLAGS="--backend=manifold"`.
+- `tools/continuum.py`: stations, motor packing, insert clearances, skin numbers (`TriSkin`), stiffness against v0.4, loads.
+- `tools/blindspots.py`, `tools/render_tri.py`, `tools/render_cutaway.py`: camera coverage, renders and the cutaway drawing.
 
-**Not yet test-rendered in OpenSCAD** (there was no OpenSCAD in the build environment). The files pass static bracket and identifier checks. Values marked (*) in `params.scad` need checking against your actual motor and camera.
+The silicone skin and its moulds are not carried over. Use v0.4 if you want to go back to silicone.
+
+**Not yet test-rendered in OpenSCAD** (there was no OpenSCAD in the build environment). The files pass static bracket and identifier checks. Values marked (*) in `params.scad` need checking against your motor and camera.
