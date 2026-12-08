@@ -1,13 +1,17 @@
-"""softsnake: a modular soft robot snake with optical tactile skin, in MuJoCo."""
-from .builder import build_mjcf, skin_geometry, SnakeLayout, ModuleLayout, SkinLayout
-from .config import (JointConfig, ModuleConfig, SceneConfig, SkinConfig, SnakeConfig,
-                     TactileCameraConfig, default_joints)
+"""softsnake: a modular tendon-driven continuum snake with an optical tactile
+skin, simulated in MuJoCo. Defaults match the physical v0.5 module."""
+from .builder import build_mjcf, SnakeLayout, ModuleLayout, SkinLayout
+from .config import (MATERIALS, ActuationConfig, BodyConfig, ModuleConfig, SceneConfig,
+                     SkinConfig, SnakeConfig, SpringConfig, TactileCameraConfig)
 from .gaits import PRESETS, SerpenoidGait, preset
+from .geometry import ModuleGeometry
+from .kinematics import TendonKinematics
 
 __all__ = [
-    "build_mjcf", "skin_geometry", "SnakeLayout", "ModuleLayout", "SkinLayout",
-    "JointConfig", "ModuleConfig", "SceneConfig", "SkinConfig", "SnakeConfig",
-    "TactileCameraConfig", "default_joints", "PRESETS", "SerpenoidGait", "preset",
+    "build_mjcf", "SnakeLayout", "ModuleLayout", "SkinLayout",
+    "MATERIALS", "ActuationConfig", "BodyConfig", "ModuleConfig", "SceneConfig",
+    "SkinConfig", "SnakeConfig", "SpringConfig", "TactileCameraConfig",
+    "PRESETS", "SerpenoidGait", "preset", "ModuleGeometry", "TendonKinematics",
     "SoftSnake",
 ]
 

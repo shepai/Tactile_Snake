@@ -1,16 +1,21 @@
-"""Optical tactile readout for one soft module.
+"""Optical tactile readout for one module's TPU tile skin.
 
-Every skin node carries one marker, so a module gives you, cheapest first:
+Every tile is a taxel and carries one cone marker, so a module gives you,
+cheapest first:
 
-* ``indentation``   (n,)    how far each node is pushed in [m] (from qpos)
-* ``displacement``  (n, 3)  node displacement in the module frame [m]
-* ``marker_pixels`` (n, 2)  marker positions projected into the internal
-                            camera (fisheye or pinhole), TacTip-style
+* ``indentation``   (n,)    how far each tile is pushed in [m] (from qpos)
+* ``displacement``  (n, 3)  tile displacement in its station's frame [m]
+* ``marker_pixels`` (n, 2)  cone tips projected into one of the two internal
+                            fisheye cameras ("ring" or "pod"), TacTip-style
 * ``marker_image``  (H, W)  synthetic camera image: white dots on black,
                             dots grow as markers approach the lens
-* ``render``        (H, W, 3) real MuJoCo render from the internal camera,
+* ``render``        (H, W, 3) real MuJoCo render from an internal camera,
                             markers only (pinhole lens)
-* ``contact_forces`` (n,)   ground-truth normal contact force per node [N]
+* ``contact_forces`` (n,)   ground-truth normal contact force per tile [N]
+
+Bending moves the markers too (the stations carry the tiles, and the ring
+camera sees the far end move), just as on the robot. Subtract a baseline
+taken at the same motor pose before reading contact.
 """
 from __future__ import annotations
 
@@ -96,12 +101,18 @@ class TactileModule:
         self.marker_ids = np.array([oid(mujoco.mjtObj.mjOBJ_GEOM, g) for g in skin.marker_geoms])
         self.node_geom_ids = np.array([oid(mujoco.mjtObj.mjOBJ_GEOM, g) for g in skin.node_geoms])
         self.node_body_ids = np.array([oid(mujoco.mjtObj.mjOBJ_BODY, b) for b in skin.node_bodies])
-        self.cam_id = oid(mujoco.mjtObj.mjOBJ_CAMERA, skin.camera)
+        self.cam_ids = {k: oid(mujoco.mjtObj.mjOBJ_CAMERA, v) for k, v in skin.cameras.items()}
+        self.cam_id = self.cam_ids["ring"]
         self.body_id = oid(mujoco.mjtObj.mjOBJ_BODY, skin.module_body)
         self._geom_to_node = {int(g): n for n, g in enumerate(self.node_geom_ids)}
-        # marker distance to the lens at rest, for dot size scaling
-        self.rest_dist = np.linalg.norm(skin.marker_rest_pos - skin.camera_pos, axis=1)
+        # marker distance to each lens at rest, for dot size scaling
+        self.rest_dist = {k: np.linalg.norm(skin.marker_rest_pos - p, axis=1)
+                          for k, p in skin.camera_pos.items()}
         self._f6 = np.zeros(6)
+
+    @property
+    def cameras(self):
+        return tuple(self.cam_ids)
 
     # ---- cheap state-based signals --------------------------------------
     @property
@@ -117,7 +128,8 @@ class TactileModule:
         return np.clip(-data.qpos[self.qadr[:, 0]], 0.0, None)
 
     def displacement(self, data) -> np.ndarray:
-        """Node displacement vectors in the module frame, (n, 3)."""
+        """Tile displacement vectors, (n, 3), in the frame of the station each
+        tile rides on (equal to the module frame when straight)."""
         return np.einsum("nd,ndk->nk", data.qpos[self.qadr], self.axes)
 
     def node_velocity(self, data) -> np.ndarray:
@@ -127,34 +139,40 @@ class TactileModule:
     def marker_world(self, data) -> np.ndarray:
         return data.geom_xpos[self.marker_ids].copy()
 
-    def marker_camera(self, data) -> np.ndarray:
-        """Marker positions in the internal camera frame (camera looks -z)."""
-        R = data.cam_xmat[self.cam_id].reshape(3, 3)
-        return (self.marker_world(data) - data.cam_xpos[self.cam_id]) @ R
+    def marker_camera(self, data, camera: str = "ring") -> np.ndarray:
+        """Marker positions in an internal camera's frame (camera looks -z)."""
+        cid = self.cam_ids[camera]
+        R = data.cam_xmat[cid].reshape(3, 3)
+        return (self.marker_world(data) - data.cam_xpos[cid]) @ R
 
-    def marker_pixels(self, data, width: Optional[int] = None, height: Optional[int] = None,
+    def marker_pixels(self, data, camera: str = "ring", width: Optional[int] = None,
+                      height: Optional[int] = None,
                       projection: Optional[str] = None) -> Tuple[np.ndarray, np.ndarray]:
         c = self.cam_cfg
-        uv, vis, _ = project_points(self.marker_camera(data), width or c.width,
+        uv, vis, _ = project_points(self.marker_camera(data, camera), width or c.width,
                                     height or c.height, projection or c.projection,
                                     c.fovy_deg, c.fisheye_fov_deg)
         return uv, vis
 
-    def marker_image(self, data, width: Optional[int] = None, height: Optional[int] = None,
-                     projection: Optional[str] = None,
+    def marker_image(self, data, camera: str = "ring", width: Optional[int] = None,
+                     height: Optional[int] = None, projection: Optional[str] = None,
                      dot_radius_px: Optional[float] = None) -> np.ndarray:
         c = self.cam_cfg
         W, H = width or c.width, height or c.height
-        uv, vis, dist = project_points(self.marker_camera(data), W, H,
+        uv, vis, dist = project_points(self.marker_camera(data, camera), W, H,
                                        projection or c.projection, c.fovy_deg,
                                        c.fisheye_fov_deg)
-        r = (dot_radius_px or c.dot_radius_px) * self.rest_dist / np.maximum(dist, 1e-6)
+        r = (dot_radius_px or c.dot_radius_px) * self.rest_dist[camera] / np.maximum(dist, 1e-6)
         return splat_dots(uv[vis], r[vis], W, H)
 
-    def render(self, renderer, data, show_skin: bool = False) -> np.ndarray:
-        """MuJoCo render from the internal camera: markers only, black
+    def marker_images(self, data, **kw):
+        """{"ring": image, "pod": image}"""
+        return {k: self.marker_image(data, camera=k, **kw) for k in self.cam_ids}
+
+    def render(self, renderer, data, camera: str = "ring", show_skin: bool = False) -> np.ndarray:
+        """MuJoCo render from an internal camera: markers only, black
         background, like a real TacTip frame. `renderer` is a
-        mujoco.Renderer sized to taste."""
+        mujoco.Renderer sized to taste. MuJoCo renders pinhole only."""
         mj = self._mj
         opt = mj.MjvOption()
         opt.geomgroup[:] = 0
@@ -163,7 +181,7 @@ class TactileModule:
             opt.geomgroup[1] = 1
         opt.sitegroup[:] = 0
         opt.tendongroup[:] = 0
-        renderer.update_scene(data, camera=self.cam_id, scene_option=opt)
+        renderer.update_scene(data, camera=self.cam_ids[camera], scene_option=opt)
         renderer.scene.flags[mj.mjtRndFlag.mjRND_SKYBOX] = 0
         renderer.scene.flags[mj.mjtRndFlag.mjRND_SHADOW] = 0
         renderer.scene.flags[mj.mjtRndFlag.mjRND_REFLECTION] = 0
@@ -171,7 +189,7 @@ class TactileModule:
 
     # ---- ground truth ------------------------------------------------------
     def contact_forces(self, model, data) -> np.ndarray:
-        """Normal contact force on each node from the outside world [N]."""
+        """Normal contact force on each tile from the outside world [N]."""
         out = np.zeros(self.n_nodes)
         for i in range(data.ncon):
             con = data.contact[i]
@@ -185,7 +203,7 @@ class TactileModule:
         return out
 
     def contact_location(self, model, data, threshold: float = 0.05):
-        """Force-weighted contact centroid in the module frame, or None."""
+        """Force-weighted contact centroid (rest positions, module frame), or None."""
         f = self.contact_forces(model, data)
         if f.sum() < threshold:
             return None

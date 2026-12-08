@@ -2,8 +2,9 @@
 
 Lateral undulation needs something to push against, so pegs are where it
 works on isotropic friction - and the pegs give the skin plenty of contacts.
-Records per control step: time, COM, servo angles/torques, per-module node
-indentation and contact forces. Saves a few synthetic marker frames too.
+Records per control step: time, COM, motor encoders and tendon tensions (what
+the robot measures), true bend state (sim only), per-module tile indentation
+and contact forces. Saves a few synthetic marker frames from both cameras.
 
     python examples/crawl_record.py --gait lateral --terrain pegs --seconds 10
     python examples/crawl_record.py --sensorised 0,2,4   # mix soft and rigid modules
@@ -35,24 +36,28 @@ def main():
     snake.reset()
     gait = preset(a.gait)
 
-    log = {k: [] for k in ("t", "com", "q", "tau")}
+    log = {k: [] for k in ("t", "com", "spool", "tension", "bend")}
     tac_log = {i: {"indent": [], "force": []} for i in snake.tactile}
     frames = []
 
     def record(s):
         log["t"].append(s.time)
         log["com"].append(s.com())
-        log["q"].append(s.joint_positions())
-        log["tau"].append(s.servo_torques())
+        log["spool"].append(s.spool_angles())
+        log["tension"].append(s.tendon_tensions())
+        log["bend"].append(s.bend_state())
         for i, t in s.tactile.items():
             tac_log[i]["indent"].append(t.indentation(s.data))
             tac_log[i]["force"].append(t.contact_forces(s.model, s.data))
-        if len(log["t"]) % 50 == 0:
-            frames.append(tile(list(s.tactile_images().values()), cols=len(s.tactile)))
+        if len(log["t"]) % 50 == 0 and s.tactile:
+            row = list(s.tactile_images("ring").values()) + list(s.tactile_images("pod").values())
+            frames.append(tile(row, cols=len(row)))
 
     snake.run_gait(gait, a.seconds, callback=record)
     com = np.array(log["com"])
     print(f"COM travelled {np.round(com[-1] - com[0], 3)} m in {a.seconds} s")
+    print(f"peak tendon tension {np.max(log['tension']):.1f} N "
+          f"(rated {snake.act_cfg.rated_pull:.0f} N)")
     out = {k: np.array(v) for k, v in log.items()}
     for i, d in tac_log.items():
         out[f"m{i}_indent"] = np.array(d["indent"])
