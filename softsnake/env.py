@@ -52,7 +52,8 @@ class SoftSnakeEnv(gym.Env):
                  tactile_obs: str = "indentation", ctrl_cost: float = 1e-3,
                  overload_cost: float = 1e-3, tactile_scale: float = 250.0,
                  init_noise: float = 0.05, render_mode: Optional[str] = None,
-                 render_size: Sequence[int] = (480, 640)):
+                 render_size: Sequence[int] = (480, 640),
+                 render_camera: Optional[dict] = None):
         if action_mode not in ("bend", "spool"):
             raise ValueError(f"action_mode must be 'bend' or 'spool', not {action_mode!r}")
         self.sim = SoftSnake(config, scene)
@@ -69,6 +70,10 @@ class SoftSnakeEnv(gym.Env):
         self.init_noise = init_noise
         self.render_mode = render_mode
         self.render_size = tuple(render_size)
+        # tracking camera: distance [m], elevation / azimuth [deg], and what it
+        # follows: "middle" (the middle module) or "head"
+        self.render_camera = dict(distance=2.0, elevation=-35.0, azimuth=120.0, track="middle")
+        self.render_camera.update(render_camera or {})
         self._renderer = None
         self._steps = 0
 
@@ -178,11 +183,17 @@ class SoftSnakeEnv(gym.Env):
         import mujoco
         if self._renderer is None:
             h, w = self.render_size
+            g = self.sim.model.vis.global_           # grow the offscreen buffer if needed
+            g.offwidth, g.offheight = max(g.offwidth, w), max(g.offheight, h)
             self._renderer = mujoco.Renderer(self.sim.model, h, w)
             self._cam = mujoco.MjvCamera()
             self._cam.type = mujoco.mjtCamera.mjCAMERA_TRACKING
-            self._cam.trackbodyid = self.sim.head_id
-            self._cam.distance, self._cam.elevation, self._cam.azimuth = 2.0, -35, 120
+            track = self.render_camera.get("track", "middle")
+            self._cam.trackbodyid = (self.sim.head_id if track == "head" else
+                                     int(self.sim.module_body_ids[self.sim.n_modules // 2]))
+            c = self.render_camera
+            self._cam.distance, self._cam.elevation = c["distance"], c["elevation"]
+            self._cam.azimuth = c["azimuth"]
         self._renderer.update_scene(self.sim.data, camera=self._cam)
         return self._renderer.render()
 

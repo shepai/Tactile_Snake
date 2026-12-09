@@ -177,6 +177,46 @@ python examples/train_ppo.py --terrain stairs --envs 8                # Stable-B
 python examples/render_terrains.py --difficulty 1.0                   # the previews above (no MuJoCo)
 ```
 
+### Training runs: progress bar and videos
+
+`pip install -e ".[rl]"`, then `python examples/train_ppo.py --terrain pipe`.
+Each run gets its own folder:
+
+```
+runs/ppo_pipe_20261209-2100/
+    PPO_1/                        TensorBoard: rewards, losses, task/*, video/*
+    checkpoints/                  model + VecNormalize every --save-every steps
+    videos/step_0000000000.mp4    the policy at the start,
+    videos/step_0000100000.mp4    every --video-every timesteps,
+    ...                           and at the end
+    videos/videos.csv             progress, success, difficulty, return of each video
+    final.zip, vecnormalize.pkl
+```
+
+- **Videos.** Each video is a deterministic run of the current policy,
+  using the training observation normalisation. It runs on a fixed terrain
+  and spawn (`--video-seed`), so videos are comparable over time, at the
+  curriculum's current difficulty.
+  - **Camera:** the tracking camera follows the middle module.
+  - **Overlay:** step count, time, route progress, segment and difficulty,
+    with the outcome (success, off route, time limit) held on the last
+    second.
+  - **Skin:** a strip of the sensorised modules' skin-camera images
+    (`--no-video-tactile` hides it).
+  - **Options:** `--video-every`, `--video-seconds`, `--video-fps`,
+    `--video-size 720x1280`, `--video-distance`, `--video-format gif`.
+- **Progress bar** (tqdm): steps/s and ETA, mean return, success rate, route
+  progress, difficulty and the number of videos. Video messages print above
+  it. Without tqdm it prints a line every 30 s; `--no-progress` turns it off.
+- **Headless machines.** MuJoCo needs an offscreen GL backend to render.
+  The script sets `MUJOCO_GL=egl` when there's no display; set
+  `MUJOCO_GL=osmesa` yourself if EGL isn't available. A failed video prints
+  a warning and training carries on.
+- **Other trainers.** The callbacks are in `softsnake.training`
+  (`ProgressCallback`, `VideoCallback`). The recorder itself,
+  `softsnake.video.record_episode` + `write_video`, works with any policy
+  function, so you can use it outside SB3 too.
+
 **Cost.** A sensorised module has about 370 DoFs (360 tiles). For training,
 use fewer modules and skin on some of them: `train_ppo.py` defaults to 4
 modules with skin on the front two. Or put no skin on any module

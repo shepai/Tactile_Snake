@@ -1,4 +1,6 @@
 """Simulation tests (need mujoco installed)."""
+import os
+
 import numpy as np
 import pytest
 
@@ -140,3 +142,20 @@ def test_task_curriculum_and_rebuild():
     env.reset()
     assert env.difficulty == pytest.approx(0.3)
     assert env.terrain is not first
+
+
+def test_task_video(tmp_path):
+    pytest.importorskip("gymnasium")
+    from softsnake.tasks import SoftSnakeTaskEnv
+    from softsnake.video import record_episode, write_video
+    env = SoftSnakeTaskEnv("stairs", difficulty=0.2, config=SnakeConfig(n_modules=2, sensorised=[0]),
+                           render_mode="rgb_array", render_size=(240, 320))
+    try:
+        env.reset(seed=0)
+        env.render()
+    except Exception as e:          # no OpenGL on this machine (try MUJOCO_GL=egl / osmesa)
+        pytest.skip(f"cannot render: {e}")
+    frames, st = record_episode(env, lambda o: np.zeros(env.action_space.shape), max_seconds=0.5)
+    assert frames[0].shape == (240, 320, 3) and frames[0].std() > 1
+    assert os.path.getsize(write_video(frames, str(tmp_path / "v.mp4"))) > 0
+    env.close()

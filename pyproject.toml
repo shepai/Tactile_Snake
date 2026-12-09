@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "softsnake"
-version = "0.3.0"
+version = "0.3.1"
 description = "Modular tendon-driven continuum snake with an optical tactile TPU skin, simulated in MuJoCo"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -13,7 +13,7 @@ dependencies = ["numpy>=1.22", "mujoco>=3.1"]
 [project.optional-dependencies]
 gym = ["gymnasium>=0.29"]
 test = ["pytest"]
-rl = ["gymnasium", "stable-baselines3", "tensorboard"]
+rl = ["gymnasium", "stable-baselines3", "tensorboard", "tqdm", "imageio", "imageio-ffmpeg", "pillow"]
 design = ["scipy", "matplotlib"]   # examples/bend_statics.py, render_preview.py
 
 [project.scripts]
