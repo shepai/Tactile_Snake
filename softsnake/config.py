@@ -358,7 +358,13 @@ class SnakeConfig:
 
 @dataclass
 class SceneConfig:
-    terrain: str = "flat"        # "flat" | "pegs" | "rubble" | "texture"
+    # "flat" | "pegs" | "rubble" | "texture", or a procedural terrain from
+    # terrain.py: "surfaces" | "rough" | "slope" | "stairs" | "pipe_field" |
+    # "pipe" | "course", or segments joined with "+" (e.g. "rough+stairs+pipe")
+    terrain: str = "flat"
+    difficulty: float = 0.5      # procedural terrains: 0 (easy) .. 1 (hard)
+    terrain_width: float = 1.4   # procedural terrains: width of the route [m]
+    show_goal: bool = True       # draw the goal of a procedural terrain
     floor_friction: Tuple[float, float, float] = (1.0, 0.005, 0.0001)
     extent: float = 3.0          # half-width of the area obstacles are placed in
     peg_spacing: float = 0.30

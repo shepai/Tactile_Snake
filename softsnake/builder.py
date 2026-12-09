@@ -28,6 +28,7 @@ import numpy as np
 from .config import ModuleConfig, SceneConfig, SnakeConfig
 from .geometry import XYAXES, ModuleGeometry, membrane_joint_stiffness
 from .kinematics import TendonKinematics
+from .terrain import COLOURS, SEGMENTS, TERRAINS, Terrain, build_terrain
 
 # Collision bits: robot geoms (contype 2, conaffinity 1) never collide with
 # each other but do collide with the world (contype 1, conaffinity 1).
@@ -109,6 +110,7 @@ class SnakeLayout:
     modules: List[ModuleLayout]
     indenter_body: Optional[str]
     tendon_azimuths_deg: Tuple[float, ...] = ()
+    terrain: Optional[Terrain] = None     # procedural terrains: route, goal, geoms
 
 
 # --------------------------------------------------------------------------
@@ -166,7 +168,38 @@ def _header(root, cfg: SnakeConfig):
     _sub(d_deco, "geom", NO_COL, group=G_SKIN, mass="0.0001")
 
 
-def _scene(wb, scene: SceneConfig, cfg: SnakeConfig, snake_x_min: float):
+def is_procedural(name: str) -> bool:
+    return name != "flat" and (name in TERRAINS or "+" in name or name in SEGMENTS)
+
+
+def _procedural(root, wb, scene: SceneConfig, cfg: SnakeConfig) -> Terrain:
+    mod = cfg.module
+    r_s = max(mod.shoulder_radius, float(ModuleGeometry(mod).r_outer(mod.body.length / 2)))
+    behind = cfg.n_modules * mod.pitch + cfg.tail_length + 0.3
+    T = build_terrain(scene.terrain, scene.difficulty, scene.seed, snake_radius=r_s,
+                      width=scene.terrain_width, behind=behind)
+    asset = root.find("asset")
+    for k, h in enumerate(T.hfields):
+        nr, nc = h.data.shape
+        _sub(asset, "hfield", name=f"hf{k}", nrow=nr, ncol=nc,
+             size=_f((h.half_x, h.half_y, h.height, h.base)),
+             elevation=" ".join(f"{v:.4f}" for v in h.data.ravel()))
+        _sub(wb, "geom", WORLD_COL, name=f"hfield{k}", type="hfield", hfield=f"hf{k}",
+             pos=_f(h.pos), rgba=COLOURS["concrete"], friction=_f(scene.floor_friction),
+             group=G_WORLD)
+    for k, p in enumerate(T.prims):
+        fr = scene.floor_friction if p.friction is None else (p.friction, 0.005, 0.0001)
+        _sub(wb, "geom", WORLD_COL if p.collide else NO_COL, name=f"{p.tag or p.kind}{k}",
+             type=p.kind, pos=_f(p.pos), size=_f(p.size), quat=_f(p.quat),
+             rgba=COLOURS[p.colour], friction=_f(fr), group=G_WORLD)
+    if scene.show_goal:
+        _sub(wb, "geom", NO_COL, name="goal", type="cylinder",
+             pos=_f(T.goal + [0, 0, 0.002]), size=_f((T.goal_radius, 0.002)),
+             rgba=COLOURS["goal"], group=G_WORLD)
+    return T
+
+
+def _scene(root, wb, scene: SceneConfig, cfg: SnakeConfig, snake_x_min: float):
     _sub(wb, "light", name="sun", pos="0 0 5", dir="0 0 -1", cutoff="60",
          diffuse=".7 .7 .7", castshadow="true")
     _sub(wb, "geom", WORLD_COL, name="floor", type="plane", size="0 0 .05",
@@ -216,8 +249,13 @@ def _scene(wb, scene: SceneConfig, cfg: SnakeConfig, snake_x_min: float):
                      pos=_f((x, y, 0.0)), size=_f(r), rgba=".6 .6 .62 1",
                      group=G_WORLD)
                 c += 1
+    elif is_procedural(scene.terrain):
+        return _procedural(root, wb, scene, cfg)
     elif scene.terrain != "flat":
-        raise ValueError(f"unknown terrain {scene.terrain!r}")
+        raise ValueError(f"unknown terrain {scene.terrain!r}; built-in: flat, pegs, rubble, "
+                         f"texture; procedural: {sorted(TERRAINS)} or segments "
+                         f"{sorted(SEGMENTS)} joined with '+'")
+    return None
 
 
 # --------------------------------------------------------------------------
@@ -431,7 +469,7 @@ def build_mjcf(cfg: Optional[SnakeConfig] = None,
     wb = _sub(root, "worldbody")
 
     snake_x_min = -cfg.n_modules * mod.pitch - cfg.tail_length
-    _scene(wb, scene, cfg, snake_x_min)
+    terrain = _scene(root, wb, scene, cfg, snake_x_min)
 
     z0 = cfg.spawn_height
     if z0 is None:
@@ -550,5 +588,6 @@ def build_mjcf(cfg: Optional[SnakeConfig] = None,
     xml = ET.tostring(root, encoding="unicode")
     layout = SnakeLayout(head_body="head", head_camera="head_cam", head_site="head_imu",
                          root_joint="root", modules=modules, indenter_body=indenter,
-                         tendon_azimuths_deg=tuple(act_cfg.azimuths_deg))
+                         tendon_azimuths_deg=tuple(act_cfg.azimuths_deg),
+                         terrain=terrain)
     return xml, layout

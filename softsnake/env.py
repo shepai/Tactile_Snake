@@ -1,6 +1,7 @@
 """Gymnasium environment (optional: needs `pip install gymnasium`).
 
 Registered as ``SoftSnake-v1`` (v0 was the old pan/tilt/roll servo snake).
+Terrain tasks with goals (pipes, stairs, rough ground...) are in tasks.py.
 
 Actions (``action_mode``), all in [-1, 1]:
     "bend"   per module [pan, tilt, comp]: pan/tilt scale to +-30 deg and are
@@ -135,8 +136,12 @@ class SoftSnakeEnv(gym.Env):
             elif p == "head_vel":
                 parts.append(d.sensor("head_vel").data)
             else:
-                raise ValueError(f"unknown obs part {p!r}")
+                parts.append(np.asarray(self._extra_obs(p), dtype=float).ravel())
         return np.concatenate(parts).astype(np.float32)
+
+    def _extra_obs(self, part: str) -> np.ndarray:
+        """Hook for subclasses to add observation parts."""
+        raise ValueError(f"unknown obs part {part!r}")
 
     # ---- gym API ------------------------------------------------------------------
     def reset(self, *, seed=None, options=None):

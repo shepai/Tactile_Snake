@@ -2,6 +2,8 @@
 
     python -m softsnake                         # viewer, sidewinding, flat floor
     python -m softsnake --gait lateral --terrain pegs
+    python -m softsnake --terrain stairs --difficulty 0.6
+    python -m softsnake --terrain rough+pipe        # chain terrain segments
     python -m softsnake --material tpu70a       # softer skin
     python -m softsnake --export snake.xml      # just write the MJCF
     python -m softsnake --headless 5 --out run  # no viewer; saves tactile PNGs
@@ -17,6 +19,7 @@ import numpy as np
 from .builder import build_mjcf
 from .config import MATERIALS, SceneConfig, SnakeConfig
 from .gaits import KINDS, preset
+from .terrain import SEGMENTS, TERRAINS
 
 
 def parse():
@@ -33,7 +36,12 @@ def parse():
                    help="comma list of module indices with soft skin (default all)")
     p.add_argument("--gait", choices=KINDS, default="sidewinding")
     p.add_argument("--freq", type=float, default=None)
-    p.add_argument("--terrain", choices=["flat", "pegs", "rubble", "texture"], default="flat")
+    p.add_argument("--terrain", default="flat",
+                   help="flat, pegs, rubble, texture, or a procedural terrain: "
+                        + ", ".join(sorted(TERRAINS)) + "; or segments joined with '+' ("
+                        + ", ".join(sorted(SEGMENTS)) + ")")
+    p.add_argument("--difficulty", type=float, default=0.5, help="procedural terrains, 0..1")
+    p.add_argument("--seed", type=int, default=0, help="terrain seed")
     p.add_argument("--export", type=str, default=None, help="write MJCF and exit")
     p.add_argument("--headless", type=float, default=None, help="simulate N seconds, no viewer")
     p.add_argument("--out", type=str, default="softsnake_out")
@@ -48,7 +56,7 @@ def make_configs(a):
     cfg.module.skin.shear = a.shear
     if a.sensorised:
         cfg.sensorised = [int(s) for s in a.sensorised.split(",") if s.strip()]
-    return cfg, SceneConfig(terrain=a.terrain)
+    return cfg, SceneConfig(terrain=a.terrain, difficulty=a.difficulty, seed=a.seed)
 
 
 def main():

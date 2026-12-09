@@ -41,6 +41,7 @@ python examples/watch_random.py --tactile 1           # live viewer + both camer
 python examples/bend_statics.py                       # bend you get vs command (no MuJoCo)
 python examples/render_preview.py                     # regenerate the images above (no MuJoCo)
 python examples/render_preview.py --large 24 --only large   # an even longer snake
+python -m softsnake --terrain course --difficulty 0.5        # obstacle course in the viewer
 ```
 
 ```python
@@ -114,6 +115,73 @@ Numbers marked `(*)` in `config.py` are estimates. In order of impact:
 4. **Motor speed**: `motor_rpm` at your supply voltage.
 5. **Camera positions**: `ring_offset` and `pod_offset` (lens tip).
 
+## Terrain tasks (RL)
+
+![terrains](docs/terrains.png)
+
+![course](docs/course.png)
+
+`softsnake.tasks` adds goal-directed tasks on procedural terrain. Every
+terrain scales with `difficulty` from 0 to 1:
+
+| Task | Terrain | Easy (0) → hard (1) |
+|---|---|---|
+| `SoftSnakeOpen-v1` | flat ground, goal 2.6 m ahead | |
+| `SoftSnakeSurfaces-v1` | ice (μ 0.05), smooth (0.25), carpet (1.2) and rubber (1.5) patches | 15% → 45% ice |
+| `SoftSnakeRough-v1` | smoothed-noise heightfield | 1 cm → 6 cm bumps, 25 cm → 12 cm across |
+| `SoftSnakeSlope-v1` | ramp up, plateau, ramp down | 5° → 20°, 8 → 25 cm high |
+| `SoftSnakeStairs-v1` | steps up onto a landing, and down again | 2 steps of 3 cm → 5 steps of 12 cm |
+| `SoftSnakePipeField-v1` | pipes across the route to climb over, posts to weave between | pipes 2 → 7 cm radius, 3 → 12 posts |
+| `SoftSnakePipe-v1` | crawl through a pipe | ID 170 → 120 mm, straight → S-jog with 90° elbows |
+| `SoftSnakeCourse-v1` | all of the above in a row, about 20 m | |
+
+```python
+import gymnasium as gym
+import softsnake.tasks                    # registers the tasks
+
+env = gym.make("SoftSnakeStairs-v1", difficulty=0.3, curriculum=True)
+obs, info = env.reset(seed=0)
+obs, reward, terminated, truncated, info = env.step(env.action_space.sample())
+info["progress"], info["segment"], info["success"]
+```
+
+- **Route and reward.** Each terrain has a route: a centre line from behind
+  the spawn to the goal. Reward is the metres the centre of mass gains along
+  it, per second. Subtracted from that: a control cost, a cost for pulling
+  above the motors' rated torque, and an optional cost for straying from the
+  route. Reaching the goal adds `success_bonus`.
+- **Episodes end** at the goal, or when the head leaves the route. Leaving
+  the route means falling off the side of the stairs, or being outside the
+  pipe in the pipe section, so going *around* the pipe doesn't count. They
+  are also truncated after `max_steps`, which defaults to finishing at
+  3 cm/s, or after 20 s with no progress.
+- **Observations** add `"command"` to the usual robot-side signals: a
+  heading to a point 0.5 m along the route, in the head frame, plus how much
+  of the route is left. On the robot, a joystick or planner could give the
+  same heading. `"route_ahead"` (the route's height 0.2–1 m ahead, and the
+  lateral offset) is privileged, for critics or teachers.
+- **Randomisation.** A new terrain seed every `rebuild_every` episodes (10
+  by default; recompiling takes a second or two). Every episode also gets
+  spawn yaw and sideways offset, ±20% friction and ±10% motor speed.
+- **Curriculum** (`curriculum=True`): difficulty steps up by 0.1 when the
+  success rate over the last 20 episodes reaches 70%, and down when it falls
+  to 20%. You can also call `env.set_difficulty(d)`, or pass
+  `reset(options={"difficulty": d})`.
+- **Custom courses.** Join segments with `+`: `terrain="rough+stairs+pipe"`.
+  The same names work in the viewer (`python -m softsnake --terrain pipe
+  --difficulty 0.8`) and in `SceneConfig(terrain=...)`.
+
+```bash
+python examples/task_baseline.py --terrain stairs --difficulty 0.2   # steered serpenoid gait, no learning
+python examples/train_ppo.py --terrain stairs --envs 8                # Stable-Baselines3 PPO + curriculum
+python examples/render_terrains.py --difficulty 1.0                   # the previews above (no MuJoCo)
+```
+
+**Cost.** A sensorised module has about 370 DoFs (360 tiles). For training,
+use fewer modules and skin on some of them: `train_ppo.py` defaults to 4
+modules with skin on the front two. Or put no skin on any module
+(`sensorised=[]`) and add it once a gait works.
+
 ## Gymnasium
 
 `SoftSnake-v1` (`softsnake.env.SoftSnakeEnv`):
@@ -176,10 +244,15 @@ are ±50%.
 
 ## Scenes
 
-`SceneConfig(terrain=...)`: `flat`, `pegs` (hex peg field, 0.30 m
-spacing), `rubble`, or `texture` (a grid of bumps). `indenter=True` adds a
-mocap sphere: `snake.move_indenter(pos)`, and `snake.body_point(i, bz, az, r)`
-gives a point on a module's body to aim it at.
+`SceneConfig(terrain=...)` takes one of:
+- `flat`, `pegs` (hex peg field, 0.30 m spacing), `rubble`, or `texture`
+  (a grid of bumps);
+- any procedural terrain from the tasks table above, with
+  `difficulty` and `seed`.
+
+`indenter=True` adds a mocap sphere: `snake.move_indenter(pos)`, and
+`snake.body_point(i, bz, az, r)` gives a point on a module's body to aim it
+at.
 
 ## Gaits
 

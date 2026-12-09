@@ -105,3 +105,38 @@ def test_env_steps():
             assert np.isfinite(r) and not term
         assert trunc
         env.close()
+
+
+@pytest.mark.parametrize("terrain", ["stairs", "pipe", "rough", "course"])
+def test_task_envs(terrain):
+    pytest.importorskip("gymnasium")
+    from softsnake.tasks import SoftSnakeTaskEnv
+    env = SoftSnakeTaskEnv(terrain, difficulty=0.5, config=SnakeConfig(n_modules=2, sensorised=[0]),
+                           obs_parts=("encoders", "tension", "head_imu", "tactile", "command",
+                                      "route_ahead"))
+    obs, info = env.reset(seed=1)
+    assert obs.shape == env.observation_space.shape
+    assert info["fraction"] == pytest.approx(0.0, abs=0.05) and info["segment"] == "start"
+    # spawned on the floor, straight, not off the route
+    assert abs(env.sim.head_position()[2] - 0.045) < 0.02
+    for _ in range(10):
+        obs, r, term, trunc, info = env.step(env.action_space.sample())
+        assert np.isfinite(r) and not info["off_route"]
+    cmd = obs[-9:-6]                     # "command": heading to the route ahead
+    assert cmd[0] > 0.8                  # the route is straight ahead at the start
+    env.close()
+
+
+def test_task_curriculum_and_rebuild():
+    pytest.importorskip("gymnasium")
+    from softsnake.tasks import SoftSnakeTaskEnv
+    env = SoftSnakeTaskEnv("stairs", difficulty=0.2, config=SnakeConfig(n_modules=2, sensorised=[]),
+                           rebuild_every=2, curriculum=True, curriculum_window=2)
+    env.reset(seed=0)
+    first = env.terrain
+    env._end_episode(True)
+    env._end_episode(True)
+    env.reset()
+    env.reset()
+    assert env.difficulty == pytest.approx(0.3)
+    assert env.terrain is not first
